@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1117">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>MT5 Claude AI</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <span class="logo">📈</span>
+    <h1>MT5 Claude AI</h1>
+    <div id="status-dot" class="status-dot" title="Статус подключения"></div>
+  </header>
+
+  <nav>
+    <button data-page="account" class="active">
+      <span class="icon">👤</span>
+      Счёт
+    </button>
+    <button data-page="positions">
+      <span class="icon">📊</span>
+      Позиции
+    </button>
+    <button data-page="market">
+      <span class="icon">💹</span>
+      Рынок
+    </button>
+    <button data-page="chat">
+      <span class="icon">🤖</span>
+      Claude
+    </button>
+    <button data-page="settings">
+      <span class="icon">⚙️</span>
+      Настройки
+    </button>
+  </nav>
+
+  <main>
+
+    <!-- Account -->
+    <div id="account-page" class="page active">
+      <div class="card">
+        <div id="account-content">
+          <div class="empty"><span class="spinner"></span> Загрузка...</div>
+        </div>
+      </div>
+      <button id="analyze-account-btn" class="primary" style="width:100%">
+        🤖 Анализ счёта с Claude
+      </button>
+    </div>
+
+    <!-- Positions -->
+    <div id="positions-page" class="page">
+      <div id="positions-content">
+        <div class="empty"><span class="spinner"></span> Загрузка...</div>
+      </div>
+    </div>
+
+    <!-- Market -->
+    <div id="market-page" class="page">
+      <div class="symbol-input-row">
+        <input id="symbol-input" type="text" placeholder="EURUSD" maxlength="12" autocomplete="off" autocapitalize="characters">
+        <button id="load-market-btn" class="primary">Загрузить</button>
+      </div>
+
+      <div class="card" id="market-info" style="display:none"></div>
+      <div id="market-section" style="display:none">
+        <button id="analyze-market-btn" class="primary" style="width:100%">
+          🤖 Анализ рынка с Claude
+        </button>
+
+        <div class="card">
+          <div class="card-title">Открыть сделку</div>
+          <div class="trade-form">
+            <div class="form-row">
+              <label>Символ</label>
+              <input id="trade-symbol" type="text" placeholder="EURUSD" autocapitalize="characters">
+            </div>
+            <div class="trade-type-row">
+              <button id="buy-btn" class="trade-type-btn buy active">BUY</button>
+              <button id="sell-btn" class="trade-type-btn sell">SELL</button>
+            </div>
+            <div class="form-row">
+              <label>Объём (лоты)</label>
+              <input id="trade-volume" type="number" step="0.01" min="0.01" placeholder="0.1">
+            </div>
+            <div class="form-grid">
+              <div class="form-row">
+                <label>Stop Loss</label>
+                <input id="trade-sl" type="number" step="0.00001" placeholder="0">
+              </div>
+              <div class="form-row">
+                <label>Take Profit</label>
+                <input id="trade-tp" type="number" step="0.00001" placeholder="0">
+              </div>
+            </div>
+            <button id="place-order-btn" class="primary">Открыть сделку</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chat with Claude -->
+    <div id="chat-page" class="page">
+      <div id="chat-messages" class="chat-messages">
+        <div class="msg system">👋 Привет! Я Claude — ваш AI-помощник для торговли на MT5.<br>Могу анализировать рынки, проверять позиции и давать рекомендации.</div>
+
+        <div class="msg assistant">Быстрые команды:
+• <span class="quick-prompt" data-prompt="Покажи мои открытые позиции и оцени риск" style="color:var(--accent-light);cursor:pointer">Анализ позиций</span>
+• <span class="quick-prompt" data-prompt="Проанализируй EURUSD на H1" style="color:var(--accent-light);cursor:pointer">EURUSD анализ</span>
+• <span class="quick-prompt" data-prompt="Покажи состояние счёта" style="color:var(--accent-light);cursor:pointer">Счёт</span></div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;padding:4px 12px;flex-shrink:0">
+        <button id="clear-chat-btn" style="background:none;border:none;color:var(--text-muted);font-size:12px;cursor:pointer">
+          Очистить чат
+        </button>
+      </div>
+
+      <div class="chat-input-row">
+        <textarea id="chat-input" placeholder="Спросите Claude..." rows="1"></textarea>
+        <button id="send-btn" class="send-btn">➤</button>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div id="settings-page" class="page">
+      <div class="card">
+        <div class="card-title">Подключение к серверу</div>
+        <div class="settings-form">
+          <div class="form-row">
+            <label>URL сервера</label>
+            <input id="server-url" type="url" placeholder="http://192.168.1.100:8000">
+          </div>
+          <button id="test-conn-btn" class="primary">Проверить соединение</button>
+          <button id="save-settings-btn" class="primary" style="background:var(--surface2);border:1px solid var(--border)">
+            Сохранить
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Как подключить</div>
+        <div style="font-size:13px;color:var(--text-muted);line-height:1.7">
+          1. Запустите backend-сервер на ПК с MT5<br>
+          2. Убедитесь, что телефон в той же Wi-Fi сети<br>
+          3. Введите IP-адрес ПК как URL сервера<br>
+          4. Нажмите «Проверить соединение»<br><br>
+          <strong style="color:var(--text)">Пример:</strong><br>
+          <code style="color:var(--accent-light)">http://192.168.1.50:8000</code>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>
