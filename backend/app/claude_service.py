@@ -36,22 +36,13 @@ TOOLS = [
     },
     {
         "name": "get_market_data",
-        "description": "Get current price and recent OHLCV bars for a trading symbol",
+        "description": "Get current bid/ask price for a trading symbol",
         "input_schema": {
             "type": "object",
             "properties": {
                 "symbol": {
                     "type": "string",
                     "description": "Trading symbol, e.g. EURUSD, XAUUSD, BTCUSD, USDJPY",
-                },
-                "timeframe": {
-                    "type": "string",
-                    "enum": ["M1", "M5", "M15", "M30", "H1", "H4", "D1"],
-                    "description": "Chart timeframe",
-                },
-                "bars": {
-                    "type": "integer",
-                    "description": "Number of recent candles to fetch (max 100)",
                 },
             },
             "required": ["symbol"],
@@ -63,36 +54,26 @@ TOOLS = [
 class ClaudeService:
     def __init__(self, mt5_service):
         self.mt5 = mt5_service
-        self.client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+        self.client = anthropic.AsyncAnthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
         self.sessions: dict[str, list] = {}
 
-    def _run_tool(self, name: str, inputs: dict) -> Any:
+    async def _run_tool(self, name: str, inputs: dict) -> Any:
         if name == "get_account_info":
-            return self.mt5.get_account_info()
+            return await self.mt5.get_account_info()
         if name == "get_positions":
-            return self.mt5.get_positions()
+            return await self.mt5.get_positions()
         if name == "get_market_data":
             symbol = inputs.get("symbol", "EURUSD")
-            tf = inputs.get("timeframe", "H1")
-            bars = min(int(inputs.get("bars", 30)), 100)
-            tick = self.mt5.get_symbol_info(symbol)
-            ohlcv = self.mt5.get_ohlcv(symbol, tf, bars)
-            return {
-                "symbol": symbol,
-                "timeframe": tf,
-                "current": tick,
-                "recent_bars": ohlcv[-15:],
-            }
+            return await self.mt5.get_symbol_info(symbol)
         return {"error": f"Unknown tool: {name}"}
 
-    def chat(self, session_id: str, user_message: str) -> str:
+    async def chat(self, session_id: str, user_message: str) -> str:
         history = self.sessions.setdefault(session_id, [])
         history.append({"role": "user", "content": user_message})
-
         messages = list(history)
 
         while True:
-            response = self.client.messages.create(
+            response = await self.client.messages.create(
                 model="claude-sonnet-4-6",
                 max_tokens=2048,
                 system=SYSTEM_PROMPT,
@@ -104,7 +85,7 @@ class ClaudeService:
                 tool_results = []
                 for block in response.content:
                     if block.type == "tool_use":
-                        result = self._run_tool(block.name, block.input)
+                        result = await self._run_tool(block.name, block.input)
                         logger.debug("Tool %s → %s", block.name, result)
                         tool_results.append({
                             "type": "tool_result",
@@ -118,7 +99,6 @@ class ClaudeService:
                     (b.text for b in response.content if hasattr(b, "text")), ""
                 )
                 history.append({"role": "assistant", "content": text})
-                # Trim to last 20 turns to avoid token bloat
                 if len(history) > 40:
                     self.sessions[session_id] = history[-40:]
                 return text

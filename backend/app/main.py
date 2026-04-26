@@ -25,8 +25,9 @@ claude = ClaudeService(mt5)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await mt5.init()
     yield
-    mt5.disconnect()
+    await mt5.disconnect()
 
 
 app = FastAPI(title="MT5 Claude Bridge", lifespan=lifespan)
@@ -40,7 +41,7 @@ app.add_middleware(
 )
 
 
-# --- Pydantic models ---
+# --- Models ---
 
 class ChatRequest(BaseModel):
     message: str
@@ -55,79 +56,88 @@ class TradeRequest(BaseModel):
     comment: Optional[str] = "Claude"
 
 class CloseRequest(BaseModel):
-    ticket: int
+    ticket: str
 
 
-# --- API routes ---
+# --- Routes ---
 
 @app.get("/api/health")
-def health():
+async def health():
     return {"status": "ok", "mt5_connected": mt5.connected}
 
 @app.get("/api/account")
-def get_account():
-    data = mt5.get_account_info()
+async def get_account():
+    data = await mt5.get_account_info()
     if not data:
         raise HTTPException(status_code=503, detail="MT5 not connected")
     return data
 
 @app.get("/api/positions")
-def get_positions():
-    return mt5.get_positions()
+async def get_positions():
+    return await mt5.get_positions()
 
 @app.get("/api/market/{symbol}")
-def get_market(symbol: str, timeframe: str = "H1", bars: int = 50):
-    tick = mt5.get_symbol_info(symbol)
+async def get_market(symbol: str):
+    tick = await mt5.get_symbol_info(symbol)
     if not tick:
         raise HTTPException(status_code=404, detail=f"Symbol {symbol} not found")
-    ohlcv = mt5.get_ohlcv(symbol, timeframe, min(bars, 200))
-    return {"symbol": symbol, "tick": tick, "ohlcv": ohlcv}
+    return tick
 
 @app.post("/api/chat")
-def chat(req: ChatRequest):
+async def chat(req: ChatRequest):
     session_id = req.session_id or str(uuid.uuid4())
     try:
-        reply = claude.chat(session_id, req.message)
+        reply = await claude.chat(session_id, req.message)
     except Exception as e:
         logger.exception("Claude error")
         raise HTTPException(status_code=500, detail=str(e))
     return {"reply": reply, "session_id": session_id}
 
 @app.delete("/api/chat/{session_id}")
-def clear_chat(session_id: str):
+async def clear_chat(session_id: str):
     claude.clear_session(session_id)
     return {"cleared": True}
 
 @app.post("/api/analyze/{symbol}")
-def analyze(symbol: str, timeframe: str = "H1"):
+async def analyze(symbol: str):
     session_id = f"analyze_{symbol}_{uuid.uuid4().hex[:8]}"
     prompt = (
-        f"Проанализируй текущую ситуацию на {symbol} ({timeframe}). "
-        "Укажи тренд, ключевые уровни поддержки/сопротивления и торговую рекомендацию с уровнями входа, SL и TP."
+        f"Проанализируй текущую ситуацию на {symbol}. "
+        "Укажи тренд, ключевые уровни и торговую рекомендацию с SL и TP."
     )
-    result = claude.chat(session_id, prompt)
-    return {"symbol": symbol, "timeframe": timeframe, "analysis": result}
+    result = await claude.chat(session_id, prompt)
+    return {"symbol": symbol, "analysis": result}
 
 @app.post("/api/trade")
-def place_trade(req: TradeRequest):
-    result = mt5.place_order(req.symbol, req.type, req.volume, req.sl or 0.0, req.tp or 0.0, req.comment or "Claude")
+async def place_trade(req: TradeRequest):
+    result = await mt5.place_order(
+        req.symbol, req.type, req.volume,
+        req.sl or 0.0, req.tp or 0.0, req.comment or "Claude"
+    )
     if "error" in result:
         raise HTTPException(status_code=400, detail=result["error"])
     return result
 
 @app.post("/api/close")
-def close_trade(req: CloseRequest):
-    result = mt5.close_position(req.ticket)
+async def close_trade(req: CloseRequest):
+    result = await mt5.close_position(req.ticket)
     if "error" in result:
         raise HTTPException(status_code=400, detail=result["error"])
     return result
 
 
-# --- Serve Android PWA client ---
+# --- Serve PWA client ---
 client_dir = os.path.join(os.path.dirname(__file__), "..", "..", "client")
 if os.path.isdir(client_dir):
-    app.mount("/app", StaticFiles(directory=client_dir, html=True), name="client")
+    app.mount("/static", StaticFiles(directory=client_dir), name="static")
 
-    @app.get("/")
-    def root():
-        return FileResponse(os.path.join(client_dir, "index.html"))
+@app.get("/")
+async def root():
+    return FileResponse(os.path.join(client_dir, "index.html"))
+
+@app.get("/{path:path}")
+async def spa(path: str):
+    file_path = os.path.join(client_dir, path)
+    if os.path.isfile(file_path):
+        return FileResponse(file_path)
+    return FileResponse(os.path.join(client_dir, "index.html"))
